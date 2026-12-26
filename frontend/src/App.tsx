@@ -1,5 +1,11 @@
 import { useState } from 'react'
 import ApiStatus from './ApiStatus'
+import IntentAnalysis from './IntentAnalysis'
+import ProjectLibrary from './ProjectLibrary'
+import ProjectLedger from './ProjectLedger'
+import type { Project } from './projectApi'
+import { analyzeIntent, errorMessage } from './intentApi'
+import type { AnalysisSession } from './intentApi'
 import './App.css'
 
 const modes = [
@@ -46,6 +52,45 @@ function App() {
   const [tool, setTool] = useState('Lovable')
   const [text, setText] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
+
+  const [project, setProject] = useState<Project | null>(null)
+  const [revision, setRevision] = useState(0)
+
+  function workspaceCreated(data: Project) {
+    setProject(data)
+    setRevision(value => value + 1)
+    setSession(null)
+  }
+
+  function workspaceChanged(data: Project) {
+    setProject(previous => previous?.id === data.id ? data : previous)
+    setRevision(value => value + 1)
+  }
+
+  function workspaceDeleted(id: string) {
+    setProject(previous => previous?.id === id ? null : previous)
+    setRevision(value => value + 1)
+  }
+
+  const [session, setSession] = useState<AnalysisSession | null>(null)
+  const [analyzing, setAnalyzing] = useState(false)
+  const [analysisError, setAnalysisError] = useState('')
+
+  async function runAnalysis() {
+    const input = { mode, tool, text: text.trim() }
+    if (input.text.length < 10 || analyzing) return
+    if (session && !window.confirm('Replace this analysis and any unsaved clarification answers?')) return
+    setAnalyzing(true)
+    setAnalysisError('')
+    try {
+      const analysis = await analyzeIntent(input)
+      setSession(previous => ({ id: (previous?.id ?? 0) + 1, input, analysis }))
+    } catch (error) {
+      setAnalysisError(errorMessage(error))
+    } finally {
+      setAnalyzing(false)
+    }
+  }
 
   const selectedMode = modes.find(item => item.id === mode)!
 
@@ -122,25 +167,45 @@ function App() {
             value={text}
             onChange={event => setText(event.target.value)}
             placeholder={selectedMode.placeholder}
-            rows={6}
+            rows={5}
+            maxLength={12000}
           />
 
           <div className="composer-footer">
             <span className="muted">{text.length} characters</span>
-            <button
-              type="button"
-              className="primary-button"
-              disabled={!text.trim()}
-              onClick={saveDraft}
-            >
-              Save draft
-            </button>
+            <div className="action-row">
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={!text.trim()}
+                onClick={saveDraft}
+              >
+                Save draft
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={text.trim().length < 10 || analyzing}
+                onClick={runAnalysis}
+              >
+                {analyzing ? 'Analyzing...' : 'Analyze intention'}
+              </button>
+            </div>
           </div>
 
           <p className="muted note">
-            Drafts stay in this tab. AI processing is not connected yet.
+            Enter at least 10 characters to analyze. Analysis runs locally using rules. Do not enter passwords, API keys, or confidential information.
           </p>
+          {analysisError && <p role="alert" className="error-message">{analysisError}</p>}
         </section>
+
+        {session && <IntentAnalysis key={session.id} session={session} onCreated={workspaceCreated} />}
+
+        <ProjectLibrary revision={revision} activeId={project?.id} onSelect={setProject} />
+        {project && (
+          <ProjectLedger key={project.id} project={project}
+            onChange={workspaceChanged} onDelete={workspaceDeleted} />
+        )}
 
         {draft && (
           <section className="saved-draft" aria-live="polite">

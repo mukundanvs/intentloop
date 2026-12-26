@@ -12,3 +12,6 @@ coverage/
 *.sqlite3
 .vscode/
 .DS_Store
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
