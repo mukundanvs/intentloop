@@ -408,3 +408,18 @@ textarea::placeholder {
   .ledger-summary { gap: 5px; }
   .ledger-summary > div { padding: 8px; }
 }
+.pending-section {
+  margin: 22px 0;
+  border-top: 1px solid #303038;
+  padding-top: 16px;
+}
+.pending-section h3 { font-size: 15px; margin: 0; }
+.pending-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid #303038;
+  padding: 10px 0;
+}
+.pending-row strong { font-size: 13px; font-weight: 500; }

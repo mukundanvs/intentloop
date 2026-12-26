@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { errorMessage } from './intentApi'
 import type { Kind } from './intentApi'
-import { addRequirement, deleteProject, updateRequirement } from './projectApi'
+import { addRequirement, answerQuestion, deleteProject, updateRequirement } from './projectApi'
 import type { Project, Requirement, RequirementInput, Status } from './projectApi'
 
 const kinds: Kind[] = ['goal', 'requirement', 'preference', 'constraint']
@@ -26,6 +26,8 @@ type Props = {
 export default function ProjectLedger({ project, onChange, onDelete }: Props) {
   const [editing, setEditing] = useState<string | null>(null)
   const [entry, setEntry] = useState<RequirementInput>(emptyEntry)
+  const [pendingId, setPendingId] = useState<string | null>(null)
+  const [pendingAnswer, setPendingAnswer] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -60,6 +62,21 @@ export default function ProjectLedger({ project, onChange, onDelete }: Props) {
       onChange(await updateRequirement(project.id, requirement.id, {
         text: requirement.text, kind: requirement.kind, status,
       }))
+    } catch (error) {
+      setError(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveAnswer() {
+    if (!pendingId || !pendingAnswer.trim() || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      onChange(await answerQuestion(project.id, pendingId, pendingAnswer))
+      setPendingId(null)
+      setPendingAnswer('')
     } catch (error) {
       setError(errorMessage(error))
     } finally {
@@ -104,12 +121,48 @@ export default function ProjectLedger({ project, onChange, onDelete }: Props) {
         {project.answers.map(answer => (
           <div key={answer.question_id}>
             <strong>{answer.question}</strong>
-            <p className="draft-text">{answer.answer}</p>
+            <p className="draft-text">{answer.answer ?? "Unanswered"}</p>
           </div>
         ))}
       </details>
 
       {error && <p className="error-message" role="alert">{error}</p>}
+
+      {project.answers.some(answer => answer.answer === null) && (
+        <section className="pending-section">
+          <h3>Pending decisions</h3>
+          <p className="muted">Answer later when you know what you want. New answers become proposed ledger entries.</p>
+          {project.answers.filter(answer => answer.answer === null).map(answer => (
+            <div key={answer.question_id} className="pending-row">
+              <strong>{answer.question}</strong>
+              <button type="button" className="secondary-button"
+                disabled={busy || editing !== null || pendingId !== null}
+                onClick={() => {
+                  setPendingId(answer.question_id)
+                  setPendingAnswer('')
+                }}>Answer</button>
+            </div>
+          ))}
+          {pendingId && (
+            <form className="ledger-editor" onSubmit={event => {
+              event.preventDefault()
+              void saveAnswer()
+            }}>
+              <label htmlFor="pending-answer">{project.answers.find(answer => answer.question_id === pendingId)?.question}</label>
+              <textarea id="pending-answer" rows={3} value={pendingAnswer}
+                required maxLength={2000}
+                onChange={event => setPendingAnswer(event.target.value)}/>
+              <div className="action-row">
+                <button type="submit" className="primary-button" disabled={busy || !pendingAnswer.trim()}>
+                  {busy ? 'Saving...' : 'Save answer'}
+                </button>
+                <button type="button" className="secondary-button" disabled={busy}
+                  onClick={() => setPendingId(null)}>Cancel</button>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
 
       <div className="ledger-list">
         {project.requirements.map(requirement => (
@@ -125,16 +178,16 @@ export default function ProjectLedger({ project, onChange, onDelete }: Props) {
             </details>
             <div className="action-row ledger-actions">
               <button type="button" className="secondary-button"
-                disabled={busy || editing !== null || requirement.status === 'confirmed'}
+                disabled={busy || editing !== null || pendingId !== null || requirement.status === 'confirmed'}
                 onClick={() => changeStatus(requirement, 'confirmed')}>
                 Confirm
               </button>
               <button type="button" className="secondary-button"
-                disabled={busy || editing !== null || requirement.status === 'excluded'}
+                disabled={busy || editing !== null || pendingId !== null || requirement.status === 'excluded'}
                 onClick={() => changeStatus(requirement, 'excluded')}>
                 Exclude
               </button>
-              <button type="button" className="text-button" disabled={busy || editing !== null}
+              <button type="button" className="text-button" disabled={busy || editing !== null || pendingId !== null}
                 onClick={() => edit(requirement)}>Edit</button>
             </div>
           </article>
@@ -176,7 +229,7 @@ export default function ProjectLedger({ project, onChange, onDelete }: Props) {
           </div>
         </form>
       ) : (
-        <button type="button" className="primary-button" disabled={busy}
+        <button type="button" className="primary-button" disabled={busy || pendingId !== null}
           onClick={() => {
             setEntry(emptyEntry)
             setEditing('new')
@@ -186,7 +239,7 @@ export default function ProjectLedger({ project, onChange, onDelete }: Props) {
 
       <div className="ledger-footer">
         <button type="button" className="text-button danger-text"
-          disabled={busy || editing !== null} onClick={removeProject}>Delete workspace</button>
+          disabled={busy || editing !== null || pendingId !== null} onClick={removeProject}>Delete workspace</button>
       </div>
     </section>
   )

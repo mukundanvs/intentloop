@@ -29,7 +29,7 @@ export type ProjectSummary = {
 
 export type Project = ProjectSummary & {
   text: string
-  answers: { question_id: string; question: string; answer: string }[]
+  answers: { question_id: string; question: string; answer: string | null }[]
   requirements: Requirement[]
 }
 
@@ -69,4 +69,11 @@ export function updateRequirement(
 
 export function deleteProject(id: string): Promise<void> {
   return request(`/api/projects/${encodeURIComponent(id)}`, 'DELETE')
+}
+
+export function answerQuestion(
+  projectId: string, questionId: string, answer: string,
+): Promise<Project> {
+  const path = `/api/projects/${encodeURIComponent(projectId)}/answers/${encodeURIComponent(questionId)}`
+  return request(path, 'PUT', { answer: answer.trim() })
 }

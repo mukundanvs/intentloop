@@ -43,7 +43,11 @@ class Requirement(RequirementInput):
 class RecordedAnswer(BaseModel):
     question_id: str
     question: str
-    answer: str
+    answer: str | None = None
+
+
+class AnswerInput(BaseModel):
+    answer: AnswerText
 
 
 class ProjectSummary(BaseModel):
@@ -129,6 +133,28 @@ def insert_requirement(db, project_id, entry, source, source_text):
     )
 
 
+def recorded_answers(project) -> list[RecordedAnswer]:
+    answers = [RecordedAnswer(**item) for item in json.loads(project["answers_json"])]
+    existing = {answer.question_id for answer in answers}
+    # Backfill unanswered questions in any early Phase 2 workspace.
+    intent = IntentInput(mode=project["mode"], tool=project["tool"], text=project["text"])
+    for question in analyze_intent(intent).questions:
+        if question.id not in existing:
+            answers.append(RecordedAnswer(question_id=question.id, question=question.prompt))
+    return answers
+
+
+def store_clarification(db, project_id: str, answer: RecordedAnswer):
+    if answer.answer is None:
+        return
+    kind = "preference" if answer.question_id == "design" else (
+        "constraint" if answer.question_id in ("constraints", "preserve")
+        else "requirement"
+    )
+    entry = RequirementInput(text=f"{answer.question} {answer.answer}", kind=kind)
+    insert_requirement(db, project_id, entry, "clarification", answer.answer)
+
+
 def project_detail(db, project_id: str) -> ProjectDetail:
     project = require_project(db, project_id)
     rows = db.execute(
@@ -145,7 +171,7 @@ def project_detail(db, project_id: str) -> ProjectDetail:
         created_at=project["created_at"],
         updated_at=project["updated_at"],
         text=project["text"],
-        answers=json.loads(project["answers_json"]),
+        answers=recorded_answers(project),
         requirements=requirements,
         total_requirements=len(requirements),
         confirmed_requirements=sum(r.status == "confirmed" for r in requirements),
@@ -168,8 +194,8 @@ def create_project(payload: ProjectCreate) -> ProjectDetail:
         raise HTTPException(status_code=422, detail="Unknown clarification question")
 
     recorded = [
-        RecordedAnswer(question_id=key, question=questions[key].prompt, answer=value)
-        for key, value in payload.answers.items()
+        RecordedAnswer(question_id=q.id, question=q.prompt, answer=payload.answers.get(q.id))
+        for q in analysis.questions
     ]
     project_id = str(uuid4())
     now = timestamp()
@@ -187,15 +213,7 @@ def create_project(payload: ProjectCreate) -> ProjectDetail:
         # Answers retain their question context. They remain unconfirmed
         # until the user explicitly approves or edits the resulting entry.
         for answer in recorded:
-            kind = "preference" if answer.question_id == "design" else (
-                "constraint" if answer.question_id in ("constraints", "preserve")
-                else "requirement"
-            )
-            entry = RequirementInput(
-                text=f"{answer.question} {answer.answer}", kind=kind
-            )
-            insert_requirement(db, project_id, entry, "clarification",
-                               answer.answer)
+            store_clarification(db, project_id, answer)
         return project_detail(db, project_id)
 
 
@@ -242,6 +260,29 @@ def update_requirement(project_id: str, requirement_id: str,
         )
         if result.rowcount == 0:
             raise HTTPException(status_code=404, detail="Requirement not found")
+        touch(db, project_id)
+        return project_detail(db, project_id)
+
+
+@router.put("/{project_id}/answers/{question_id}", response_model=ProjectDetail)
+def answer_pending_question(project_id: str, question_id: str,
+                            payload: AnswerInput) -> ProjectDetail:
+    with database() as db:
+        # Serialize two simultaneous attempts to resolve the same question.
+        db.execute("BEGIN IMMEDIATE")
+        project = require_project(db, project_id)
+        answers = recorded_answers(project)
+        answer = next((item for item in answers if item.question_id == question_id), None)
+        if answer is None:
+            raise HTTPException(status_code=404, detail="Clarification question not found")
+        if answer.answer is not None:
+            raise HTTPException(status_code=409, detail="This question is already answered. Edit the ledger entry instead.")
+        answer.answer = payload.answer
+        db.execute(
+            "UPDATE projects SET answers_json = ? WHERE id = ?",
+            (json.dumps([item.model_dump() for item in answers]), project_id),
+        )
+        store_clarification(db, project_id, answer)
         touch(db, project_id)
         return project_detail(db, project_id)
 

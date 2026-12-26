@@ -194,7 +194,7 @@ function App() {
           </div>
 
           <p className="muted note">
-            Enter at least 10 characters to analyze. Analysis runs locally using rules; no external AI receives your text.
+            Enter at least 10 characters to analyze. Analysis runs locally using rules. Do not enter passwords, API keys, or confidential information.
           </p>
           {analysisError && <p role="alert" className="error-message">{analysisError}</p>}
         </section>
