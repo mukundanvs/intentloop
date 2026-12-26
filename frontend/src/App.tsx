@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import ApiStatus from './ApiStatus'
+import IntentAnalysis from './IntentAnalysis'
+import { analyzeIntent, errorMessage } from './intentApi'
+import type { AnalysisSession } from './intentApi'
 import './App.css'
 
 const modes = [
@@ -46,6 +49,26 @@ function App() {
   const [tool, setTool] = useState('Lovable')
   const [text, setText] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
+
+  const [session, setSession] = useState<AnalysisSession | null>(null)
+  const [analyzing, setAnalyzing] = useState(false)
+  const [analysisError, setAnalysisError] = useState('')
+
+  async function runAnalysis() {
+    const input = { mode, tool, text: text.trim() }
+    if (input.text.length < 10 || analyzing) return
+    if (session && !window.confirm('Replace this analysis and any unsaved clarification answers?')) return
+    setAnalyzing(true)
+    setAnalysisError('')
+    try {
+      const analysis = await analyzeIntent(input)
+      setSession(previous => ({ id: (previous?.id ?? 0) + 1, input, analysis }))
+    } catch (error) {
+      setAnalysisError(errorMessage(error))
+    } finally {
+      setAnalyzing(false)
+    }
+  }
 
   const selectedMode = modes.find(item => item.id === mode)!
 
@@ -122,25 +145,39 @@ function App() {
             value={text}
             onChange={event => setText(event.target.value)}
             placeholder={selectedMode.placeholder}
-            rows={6}
+            rows={5}
+            maxLength={12000}
           />
 
           <div className="composer-footer">
             <span className="muted">{text.length} characters</span>
-            <button
-              type="button"
-              className="primary-button"
-              disabled={!text.trim()}
-              onClick={saveDraft}
-            >
-              Save draft
-            </button>
+            <div className="action-row">
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={!text.trim()}
+                onClick={saveDraft}
+              >
+                Save draft
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={text.trim().length < 10 || analyzing}
+                onClick={runAnalysis}
+              >
+                {analyzing ? 'Analyzing...' : 'Analyze intention'}
+              </button>
+            </div>
           </div>
 
           <p className="muted note">
-            Drafts stay in this tab. AI processing is not connected yet.
+            Enter at least 10 characters to analyze. Analysis runs locally using rules; no external AI receives your text.
           </p>
+          {analysisError && <p role="alert" className="error-message">{analysisError}</p>}
         </section>
+
+        {session && <IntentAnalysis key={session.id} session={session} />}
 
         {draft && (
           <section className="saved-draft" aria-live="polite">
