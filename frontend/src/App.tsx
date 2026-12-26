@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import ApiStatus from './ApiStatus'
 import IntentAnalysis from './IntentAnalysis'
+import ProjectLibrary from './ProjectLibrary'
+import ProjectLedger from './ProjectLedger'
+import type { Project } from './projectApi'
 import { analyzeIntent, errorMessage } from './intentApi'
 import type { AnalysisSession } from './intentApi'
 import './App.css'
@@ -49,6 +52,25 @@ function App() {
   const [tool, setTool] = useState('Lovable')
   const [text, setText] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
+
+  const [project, setProject] = useState<Project | null>(null)
+  const [revision, setRevision] = useState(0)
+
+  function workspaceCreated(data: Project) {
+    setProject(data)
+    setRevision(value => value + 1)
+    setSession(null)
+  }
+
+  function workspaceChanged(data: Project) {
+    setProject(previous => previous?.id === data.id ? data : previous)
+    setRevision(value => value + 1)
+  }
+
+  function workspaceDeleted(id: string) {
+    setProject(previous => previous?.id === id ? null : previous)
+    setRevision(value => value + 1)
+  }
 
   const [session, setSession] = useState<AnalysisSession | null>(null)
   const [analyzing, setAnalyzing] = useState(false)
@@ -177,7 +199,13 @@ function App() {
           {analysisError && <p role="alert" className="error-message">{analysisError}</p>}
         </section>
 
-        {session && <IntentAnalysis key={session.id} session={session} />}
+        {session && <IntentAnalysis key={session.id} session={session} onCreated={workspaceCreated} />}
+
+        <ProjectLibrary revision={revision} activeId={project?.id} onSelect={setProject} />
+        {project && (
+          <ProjectLedger key={project.id} project={project}
+            onChange={workspaceChanged} onDelete={workspaceDeleted} />
+        )}
 
         {draft && (
           <section className="saved-draft" aria-live="polite">

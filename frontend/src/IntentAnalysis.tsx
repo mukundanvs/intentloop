@@ -1,8 +1,33 @@
 import { useState } from 'react'
+import { errorMessage } from './intentApi'
 import type { AnalysisSession } from './intentApi'
+import { createProject } from './projectApi'
+import type { Project } from './projectApi'
 
-export default function IntentAnalysis({ session }: { session: AnalysisSession }) {
+type Props = {
+  session: AnalysisSession
+  onCreated: (project: Project) => void
+}
+
+export default function IntentAnalysis({ session, onCreated }: Props) {
   const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [title, setTitle] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  async function saveWorkspace() {
+    if (!title.trim() || saving) return
+    setSaving(true)
+    setError('')
+    try {
+      onCreated(await createProject(session.input, title, answers))
+    } catch (error) {
+      setError(errorMessage(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const answered = Object.values(answers).filter(value => value.trim()).length
 
   function answer(id: string, value: string) {
@@ -65,6 +90,21 @@ export default function IntentAnalysis({ session }: { session: AnalysisSession }
           </div>
         ))}
       </section>
+
+      <form className="workspace-save" onSubmit={event => {
+        event.preventDefault()
+        void saveWorkspace()
+      }}>
+        <label htmlFor="workspace-title">Workspace name</label>
+        <input id="workspace-title" value={title} maxLength={120} required
+          placeholder="e.g. Expense Tracker"
+          onChange={event => setTitle(event.target.value)}/>
+        <p className="muted">Unanswered decisions stay unresolved. Proposed entries require review.</p>
+        {error && <p role="alert" className="error-message">{error}</p>}
+        <button type="submit" className="primary-button" disabled={saving || !title.trim()}>
+          {saving ? 'Saving...' : 'Create workspace'}
+        </button>
+      </form>
     </section>
   )
 }
