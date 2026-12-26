@@ -1,121 +1,167 @@
 import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import ApiStatus from './ApiStatus'
 import './App.css'
 
+const modes = [
+  {
+    id: 'project',
+    icon: '+',
+    title: 'Start a project',
+    description: 'Turn an idea into a structured plan.',
+    placeholder: 'Describe the application you want to build...',
+  },
+  {
+    id: 'repair',
+    icon: '↻',
+    title: 'Fix a problem',
+    description: 'Recover from an unexpected AI result.',
+    placeholder: 'What went wrong, and what did you expect?',
+  },
+  {
+    id: 'refine',
+    icon: '✦',
+    title: 'Refine a prompt',
+    description: 'Make your instructions clearer.',
+    placeholder: 'Paste the prompt you want to improve...',
+  },
+  {
+    id: 'handoff',
+    icon: '↗',
+    title: 'Switch AI tools',
+    description: 'Prepare context for another platform.',
+    placeholder: 'Describe your existing project and current progress...',
+  },
+] as const
+
+type Mode = (typeof modes)[number]['id']
+
+type Draft = {
+  mode: Mode
+  tool: string
+  text: string
+}
+
 function App() {
-  const [count, setCount] = useState(0)
+  const [mode, setMode] = useState<Mode>('project')
+  const [tool, setTool] = useState('Lovable')
+  const [text, setText] = useState('')
+  const [draft, setDraft] = useState<Draft | null>(null)
+
+  const selectedMode = modes.find(item => item.id === mode)!
+
+  function saveDraft() {
+    if (!text.trim()) return
+    setDraft({ mode, tool, text: text.trim() })
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
+    <div className="app">
+      <header className="topbar">
+        <a className="brand" href="/">
+          <span className="brand-mark">↻</span>
+          IntentLoop
+        </a>
+        <ApiStatus />
+      </header>
+
+      <main className="workspace">
+        <section className="hero">
+          <h1>From intention<br />to outcome.</h1>
+          <p>What do you want to achieve with AI?</p>
+        </section>
+
+        <section className="mode-grid" aria-label="Task type">
+          {modes.map(item => (
+            <button
+              type="button"
+              className={`mode-card ${mode === item.id ? 'selected' : ''}`}
+              key={item.id}
+              aria-pressed={mode === item.id}
+              onClick={() => setMode(item.id)}
+            >
+              <span className="mode-icon" aria-hidden="true">
+                {item.icon}
+              </span>
+              <strong>{item.title}</strong>
+              <span>{item.description}</span>
+            </button>
+          ))}
+        </section>
+
+        <section className="composer">
+          <div className="composer-heading">
+            <h2>{selectedMode.title}</h2>
+            <div className="tool-picker">
+              <label htmlFor="target-tool">Target tool</label>
+              <select
+                id="target-tool"
+                value={tool}
+                onChange={event => setTool(event.target.value)}
+              >
+                {[
+                  'Lovable',
+                  'Antigravity',
+                  'Cursor',
+                  'Bolt',
+                  'ChatGPT',
+                  'Claude',
+                  'Gemini',
+                  'Other',
+                ].map(item => (
+                  <option key={item}>{item}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <label className="sr-only" htmlFor="intent">
+            Describe your intention
+          </label>
+          <textarea
+            id="intent"
+            value={text}
+            onChange={event => setText(event.target.value)}
+            placeholder={selectedMode.placeholder}
+            rows={6}
+          />
+
+          <div className="composer-footer">
+            <span className="muted">{text.length} characters</span>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={!text.trim()}
+              onClick={saveDraft}
+            >
+              Save draft
+            </button>
+          </div>
+
+          <p className="muted note">
+            Drafts stay in this tab. AI processing is not connected yet.
           </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+        </section>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+        {draft && (
+          <section className="saved-draft" aria-live="polite">
+            <div className="draft-heading">
+              <h2>Saved draft</h2>
+              <button
+                className="text-button"
+                onClick={() => setDraft(null)}
+              >
+                Remove
+              </button>
+            </div>
+            <p className="muted">
+              {modes.find(item => item.id === draft.mode)?.title}
+              {' · '}{draft.tool}
+            </p>
+            <p className="draft-text">{draft.text}</p>
+          </section>
+        )}
+      </main>
+    </div>
   )
 }
 
